@@ -1413,3 +1413,28 @@ func TestLinux_GetRegulatoryDomain_OK(t *testing.T) {
 		t.Fatalf("unexpected region (-want +got):\n%s", diff)
 	}
 }
+
+func TestLinux_scanAttributes(t *testing.T) {
+	data, err := scanAttributes(&Interface{Index: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	attrs, err := netlink.UnmarshalAttributes(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, attr := range attrs {
+		if attr.Type&^netlink.Nested != unix.NL80211_ATTR_SCAN_SSIDS {
+			continue
+		}
+		ssids, err := netlink.UnmarshalAttributes(attr.Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(ssids) != 1 || len(ssids[0].Data) != 0 {
+			t.Fatalf("want a single zero-length SSID, got %#v", ssids)
+		}
+		return
+	}
+	t.Fatal("missing scan SSIDs")
+}

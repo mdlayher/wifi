@@ -280,6 +280,18 @@ func (c *client) SurveyInfo(ifi *Interface) ([]*SurveyInfo, error) {
 	return surveys, nil
 }
 
+func scanAttributes(ifi *Interface) ([]byte, error) {
+	enc := netlink.NewAttributeEncoder()
+	enc.Nested(unix.NL80211_ATTR_SCAN_SSIDS, func(ae *netlink.AttributeEncoder) error {
+		// A wildcard SSID has zero bytes and no trailing NUL.
+		ae.Bytes(unix.NL80211_SCHED_SCAN_MATCH_ATTR_SSID, nil)
+		return nil
+	})
+
+	ifi.encode(enc)
+	return enc.Encode()
+}
+
 // Scan requests that nl80211 perform a scan for new access points using
 // the specified Interface. This process is long running and uses
 // a separate connection to nl80211.
@@ -335,15 +347,7 @@ func (c *client) Scan(ctx context.Context, ifi *Interface) error {
 	// Leave group on exit. Err is non-actionable
 	defer func() { _ = conn.LeaveGroup(id) }()
 
-	enc := netlink.NewAttributeEncoder()
-	enc.Nested(unix.NL80211_ATTR_SCAN_SSIDS, func(ae *netlink.AttributeEncoder) error {
-		ae.Bytes(unix.NL80211_SCHED_SCAN_MATCH_ATTR_SSID, nlenc.Bytes(""))
-		return nil
-	})
-
-	ifi.encode(enc)
-
-	data, err := enc.Encode()
+	data, err := scanAttributes(ifi)
 	if err != nil {
 		return err
 	}
